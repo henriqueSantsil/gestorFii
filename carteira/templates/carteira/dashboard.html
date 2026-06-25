@@ -1,0 +1,238 @@
+{% extends 'carteira/base.html' %}
+
+{% block conteudo %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<div class="d-flex justify-content-between align-items-center mb-4 mt-3">
+    <h2 class="fw-bold text-dark">Dashboard de Patrimônio</h2>
+    <a href="{% url 'lista_ativos' %}" class="btn btn-primary shadow-sm px-4">Gerir Ativos</a>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-7">
+        <div class="row">
+            <div class="col-12 mb-3">
+                <div class="card border-0 border-start border-4 border-secondary shadow-sm h-100">
+                    <div class="card-body py-4">
+                        <h6 class="card-subtitle mb-2 text-muted text-uppercase fw-bold">Total Investido</h6>
+                        <h3 class="card-text text-dark fw-bold mb-0">R$ {{ total_investido_geral|floatformat:2 }}</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 mb-3">
+                <div class="card border-0 border-start border-4 border-primary shadow-sm h-100">
+                    <div class="card-body py-4">
+                        <h6 class="card-subtitle mb-2 text-muted text-uppercase fw-bold">Saldo Atualizado</h6>
+                        <h3 class="card-text text-primary fw-bold mb-0" id="saldo-atualizado">
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
+                        </h3>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 mb-3">
+                <div class="card border-0 border-start border-4 border-info shadow-sm h-100">
+                    <div class="card-body py-4">
+                        <h6 class="card-subtitle mb-2 text-muted text-uppercase fw-bold">Rentabilidade Total</h6>
+                        <h3 class="card-text fw-bold mb-0" id="rentabilidade-total">
+                            <span class="spinner-border spinner-border-sm text-info" role="status"></span>
+                        </h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-5 mb-3">
+        <div class="card border-0 shadow-sm h-100 d-flex flex-column">
+            <div class="card-body d-flex flex-column justify-content-center align-items-center py-4">
+                <h6 class="card-subtitle mb-3 text-muted text-uppercase fw-bold text-center w-100">Distribuição da Carteira</h6>
+                
+                <div style="position: relative; height:250px; width:100%">
+                    <canvas id="graficoCarteira"></canvas>
+                </div>
+                
+                <small id="grafico-loading" class="text-muted mt-2">A carregar dados da B3...</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm overflow-hidden mb-5">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle m-0">
+                <thead class="table-light text-secondary">
+                    <tr>
+                        <th class="ps-4">Ativo</th>
+                        <th class="text-end">Qtd</th>
+                        <th class="text-end">Preço Médio</th>
+                        <th class="text-end">Total Investido</th>
+                        <th class="text-end">Cotação Atual</th>
+                        <th class="text-end">Saldo Atual</th>
+                        <th class="text-end pe-4">Variação</th>
+                    </tr>
+                </thead>
+                <tbody class="border-top-0">
+                    {% for item in carteira %}
+<tr class="linha-ativo" data-ticker="{{ item.ticker }}" data-qtd="{{ item.quantidade }}" data-investido="{{ item.total_investido|stringformat:'f' }}" data-proventos="{{ item.total_proventos|stringformat:'f' }}">                        <td class="ps-4">
+                            <span class="badge bg-secondary mb-1">{{ item.ativo.setor }}</span><br>
+                            <strong class="fs-5 text-dark">{{ item.ticker }}</strong>
+                        </td>
+                        <td class="text-end fw-medium">{{ item.quantidade }}</td>
+                        <td class="text-end text-muted">R$ {{ item.preco_medio|floatformat:2 }}</td>
+                        <td class="text-end text-muted">R$ {{ item.total_investido|floatformat:2 }}</td>
+                        
+                        <td class="cotacao-atual text-end fw-medium">
+                            <span class="spinner-border spinner-border-sm text-secondary" role="status"></span>
+                        </td>
+                        <td class="total-atual text-end fw-bold text-dark">...</td>
+                        <td class="variacao text-end pe-4">...</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="fs-4 mb-3 d-block">📉</i>
+                            A sua carteira está vazia.<br> Registre compras para ver o seu patrimônio crescer!
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const linhas = document.querySelectorAll('.linha-ativo');
+        let somaTotalAtual = 0;
+        let ativosProcessados = 0;
+        
+        const totalInvestidoGeral = parseFloat("{{ total_investido_geral|stringformat:'f' }}") || 0;
+        
+        const totalProventosGeral = parseFloat("{{ total_proventos_geral|stringformat:'f' }}") || 0; 
+        
+        let dadosParaGrafico = {};
+
+        if (linhas.length === 0) {
+            atualizarResumoGeral(0, 0, 0);
+            document.getElementById('grafico-loading').innerText = "Sem ativos para exibir.";
+            return;
+        }
+
+        linhas.forEach(linha => {
+            const ticker = linha.getAttribute('data-ticker');
+            const qtd = parseInt(linha.getAttribute('data-qtd'));
+            const investido = parseFloat(linha.getAttribute('data-investido'));
+            
+            const proventos = parseFloat(linha.getAttribute('data-proventos')) || 0;
+
+            const celulaCotacao = linha.querySelector('.cotacao-atual');
+            const celulaTotalAtual = linha.querySelector('.total-atual');
+            const celulaVariacao = linha.querySelector('.variacao');
+
+            fetch(`/api/cotacao/${ticker}/`)
+                .then(resposta => resposta.json())
+                .then(dados => {
+                    let totalAtual = investido; 
+                    
+                    if (dados.sucesso) {
+                        const precoAtual = parseFloat(dados.preco);
+                        totalAtual = precoAtual * qtd;
+                        
+                        // NOVA MATEMÁTICA: (Cotação + Dividendos) - Investido
+                        const lucroRealDinheiro = (totalAtual + proventos) - investido;
+                        const variacaoPercentual = (lucroRealDinheiro / investido) * 100;
+
+                        celulaCotacao.innerHTML = `R$ ${precoAtual.toFixed(2).replace('.', ',')}`;
+                        celulaTotalAtual.innerHTML = `R$ ${totalAtual.toFixed(2).replace('.', ',')}`;
+                        
+                        let cor = lucroRealDinheiro >= 0 ? 'text-success' : 'text-danger';
+                        let sinal = lucroRealDinheiro > 0 ? '+' : '';
+                        
+                        // Exibe a porcentagem real (Considerando cotação + proventos)
+                        celulaVariacao.innerHTML = `<span class="${cor} bg-opacity-10 p-1 rounded" title="Inclui R$ ${proventos.toFixed(2)} em proventos"><strong>${sinal}${variacaoPercentual.toFixed(2)}%</strong></span>`;
+                    } else {
+                        celulaCotacao.innerHTML = `<span class="text-danger small">Erro</span>`;
+                    }
+                    
+                    somaTotalAtual += totalAtual;
+                    dadosParaGrafico[ticker] = totalAtual;
+                })
+                .catch(erro => {
+                    celulaCotacao.innerHTML = '<span class="text-danger small">Falha</span>';
+                    dadosParaGrafico[ticker] = investido;
+                    somaTotalAtual += investido;
+                })
+                .finally(() => {
+                    ativosProcessados++;
+                    if (ativosProcessados === linhas.length) {
+                        // Passamos os proventos gerais para o resumo!
+                        atualizarResumoGeral(somaTotalAtual, totalInvestidoGeral, totalProventosGeral);
+                        desenharGrafico(dadosParaGrafico); 
+                    }
+                });
+        });
+
+        // Atualizada para receber e calcular com os proventos totais
+        function atualizarResumoGeral(totalAtual, totalInvestido, proventosTotais) {
+            const saldoEl = document.getElementById('saldo-atualizado');
+            const rentEl = document.getElementById('rentabilidade-total');
+            
+            saldoEl.innerHTML = `R$ ${totalAtual.toFixed(2).replace('.', ',')}`;
+            
+            if (totalInvestido > 0) {
+                // NOVA MATEMÁTICA GLOBAL
+                const lucroRealGlobal = (totalAtual + proventosTotais) - totalInvestido;
+                const rentabilidade = (lucroRealGlobal / totalInvestido) * 100;
+                
+                rentEl.className = `card-text fw-bold mb-0 ${rentabilidade >= 0 ? 'text-success' : 'text-danger'}`;
+                let sinal = rentabilidade > 0 ? '+' : '';
+                rentEl.innerHTML = `${sinal}${rentabilidade.toFixed(2)}%`;
+            } else {
+                rentEl.innerHTML = `0,00%`;
+            }
+        }
+
+        function desenharGrafico(dados) {
+            document.getElementById('grafico-loading').style.display = 'none'; 
+            
+            const ctx = document.getElementById('graficoCarteira').getContext('2d');
+            const labels = Object.keys(dados);
+            const valores = Object.values(dados);
+
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: valores,
+                        backgroundColor: ['#0d6efd', '#0dcaf0', '#ffc107', '#198754', '#6f42c1', '#d63384'],
+                        borderWidth: 2,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, padding: 20 } },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) { label += ': '; }
+                                    if (context.parsed !== null) {
+                                        label += new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(context.parsed);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

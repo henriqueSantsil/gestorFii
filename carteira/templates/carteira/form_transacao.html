@@ -1,0 +1,80 @@
+
+{% extends 'carteira/base.html' %}
+
+{% block conteudo %}
+
+<div class="d-flex align-items-center mb-4 mt-3">
+    <a href="{% url 'lista_ativos' %}" class="btn btn-outline-secondary btn-sm me-3 shadow-sm">
+        <i class="bi bi-arrow-left"></i> Voltar
+    </a>
+    <h2 class="fw-bold text-dark mb-0">Registrar Transação</h2>
+</div>
+
+
+<div class="card border-0 shadow-sm" style="max-width: 600px;">
+    <div class="card-body p-4 p-md-5">
+        
+        <form method="post">
+            {% csrf_token %}
+            
+            
+            <div class="mb-4 text-secondary fw-medium">
+                {{ form.as_p }}
+            </div>
+            
+            <hr class="text-light mb-4">
+            
+           
+            <div class="d-flex justify-content-end">
+                <a href="{% url 'lista_ativos' %}" class="btn btn-light px-4 me-2">Cancelar</a>
+                
+                
+                <button type="submit" class="btn btn-primary shadow-sm px-4 fw-bold">
+                    <i class="bi bi-currency-exchange me-2"></i>Registrar Operação
+                </button>
+            </div>
+
+        </form>
+        
+        
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        
+        const selectAtivo = document.getElementById('id_ativo');
+        const inputPreco = document.getElementById('id_preco_unitario');
+
+        
+        selectAtivo.addEventListener('change', function() {
+            
+            const textoSelecionado = this.options[this.selectedIndex].text;
+            
+            
+            const ticker = textoSelecionado.split(' ')[0];
+
+            if (ticker) {
+                
+                inputPreco.placeholder = "A procurar cotação...";
+                
+                
+                fetch(`/api/cotacao/${ticker}/`)
+                    .then(resposta => resposta.json())
+                    .then(dados => {
+                        if (dados.sucesso) {
+                            // Preenche o campo automaticamente com o preço da B3!
+                            inputPreco.value = dados.preco.toFixed(2);
+                        } else {
+                            inputPreco.placeholder = "Erro na busca. Digite manualmente.";
+                        }
+                    })
+                    .catch(erro => {
+                        console.error("Erro ao buscar cotação", erro);
+                        inputPreco.placeholder = "0.00";
+                    });
+            }
+        });
+    });
+</script>
+{% endblock %}

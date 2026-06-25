@@ -1,0 +1,56 @@
+{% extends 'carteira/base.html' %}
+
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-4 mt-3">
+    <h2 class="fw-bold text-dark mb-0">Meus Ativos</h2>
+    
+    <div class="d-flex gap-2">
+        <a href="{% url 'novo_provento' %}" class="btn btn-warning shadow-sm fw-bold text-dark">
+            <i class="bi bi-cash-coin me-1"></i>Provento
+        </a>
+        <a href="{% url 'nova_transacao' %}" class="btn btn-success shadow-sm fw-bold text-white">
+            <i class="bi bi-currency-exchange me-1"></i>Transação
+        </a>
+        <a href="{% url 'novo_ativo' %}" class="btn btn-primary shadow-sm fw-bold">
+            <i class="bi bi-plus-circle me-1"></i>Novo Ativo
+        </a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm overflow-hidden">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle m-0">
+                <thead class="table-light text-secondary">
+                    <tr>
+                        <th class="ps-4">Ticker</th>
+                        <th>Tipo</th>
+                        <th class="pe-4">Setor</th>
+                    </tr>
+                </thead>
+                <tbody class="border-top-0">
+                    {% for ativo in ativos %}
+                    <tr>
+                        <td class="ps-4">
+                            <strong class="fs-5 text-dark">{{ ativo.ticker }}</strong>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ ativo.tipo }}</span>
+                        </td>
+                        <td class="text-muted pe-4">{{ ativo.setor }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3" class="text-center py-5 text-muted">
+                            <i class="bi bi-folder-x fs-1 d-block mb-3 text-light-emphasis"></i>
+                            Você ainda não tem ativos cadastrados na sua carteira.<br>
+                            Clique em <strong>Novo Ativo</strong> para começar!
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
